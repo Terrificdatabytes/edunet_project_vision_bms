@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+websockets
+torch
+ultralytics
+opencv-python-headless
+numpy
+python-can
+kagglehub
+pandas

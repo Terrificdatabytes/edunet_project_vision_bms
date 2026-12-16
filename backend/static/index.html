@@ -1,0 +1,1788 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vision-Assisted Predictive BMS — Diagnostics Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* Graduated Black-and-Red Automotive Instrumentation Token System */
+    :root {
+      --chassis: #0a0a0b;
+      --surface: #151315;
+      --surface-well: #0e0d0f;
+      --hairline: #262226;
+      --hairline-strong: #383238;
+
+      --red-critical: #e8341c;   /* Telltale alert only: harsh brake, out-of-envelope stress */
+      --red-signal: #b5281a;     /* Brake-light instrumentation: needle, live fusion line */
+      --ember-warn: #d98a3d;     /* Within tolerance, worth watching */
+      --green-safe: #4e8c68;     /* Muted signal-green: intervention / safe-envelope baseline only */
+
+      --ink-primary: #e8e3e5;    /* Warm off-white (never harsh pure #fff body ink) */
+      --ink-secondary: #8a8286;  /* Desaturated warm grey for labels & axes */
+      --ink-muted: #7c7478;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--chassis);
+      color: var(--ink-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .safe-viewport {
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-right: max(10px, env(safe-area-inset-right));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      padding-left: max(10px, env(safe-area-inset-left));
+    }
+
+    /* Monospace reserved strictly for live tabular telemetry numerals */
+    .telemetry-num {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Structural surface zones: flat elevation + hairline dividers, zero SaaS shadows */
+    .zone {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 3px;
+    }
+
+    .zone-dominant {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline-strong);
+      border-top: 2px solid var(--red-signal);
+      border-radius: 3px;
+    }
+
+    .zone-dominant.is-critical {
+      border-top-color: var(--red-critical);
+      border-color: #4a201c;
+    }
+
+    .well {
+      background-color: var(--surface-well);
+      border: 1px solid var(--hairline);
+      border-radius: 2px;
+    }
+
+    .divider-b {
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    /* Custom-Designed Automotive Console Switchgear (flat anodized bevel, zero glow wash) */
+    .switch-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      background-color: #1c191c;
+      border: 1px solid #302b30;
+      border-top-color: #3d373d;
+      border-radius: 2px;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .switch-btn:hover {
+      background-color: #242024;
+      color: var(--ink-primary);
+      border-color: #463f46;
+    }
+    .switch-btn:focus-visible {
+      outline: 2px solid var(--ember-warn);
+      outline-offset: 1px;
+    }
+    .switch-btn:active {
+      background-color: #121012;
+    }
+    .switch-btn.is-active {
+      background-color: #221617;
+      border-color: #5c2722;
+      color: var(--ink-primary);
+    }
+    .switch-btn.is-active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background-color: var(--red-signal);
+    }
+    .switch-btn.is-critical.is-active::after {
+      background-color: var(--red-critical);
+    }
+
+    .switch-compact {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    /* Custom Hardware Toggle for ECU Prescriptive Overrides */
+    .ecu-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      background-color: var(--surface-well);
+      border: 1px solid var(--hairline);
+      border-left: 2px solid #383238;
+      border-radius: 2px;
+      color: var(--ink-secondary);
+      font-size: 11px;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+    }
+    .ecu-toggle:hover {
+      border-color: #453d45;
+      color: var(--ink-primary);
+    }
+    .ecu-toggle:focus-visible {
+      outline: 2px solid var(--ember-warn);
+      outline-offset: 1px;
+    }
+    .ecu-toggle.is-engaged {
+      background-color: #1b1415;
+      border-color: #492421;
+      border-left-color: var(--red-signal);
+      color: var(--ink-primary);
+    }
+
+    /* Telltale pip (flat solid indicator, no blur glow) */
+    .pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background-color: #443e44;
+      flex-shrink: 0;
+    }
+    .pip-signal { background-color: var(--red-signal); }
+    .pip-critical { background-color: var(--red-critical); }
+    .pip-ember { background-color: var(--ember-warn); }
+    .pip-safe { background-color: var(--green-safe); }
+
+    /* Quiet scrollbars */
+    .console-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .console-scroll::-webkit-scrollbar-track { background: #0e0d0f; }
+    .console-scroll::-webkit-scrollbar-thumb { background: #302b30; }
+    .console-scroll::-webkit-scrollbar-thumb:hover { background: var(--red-signal); }
+
+    /* Motion-off mode */
+    body.reduced-motion * {
+      transition: none !important;
+      animation: none !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col safe-viewport gap-2.5">
+
+  <!-- TOP DIAGNOSTICS COMMAND BAR -->
+  <header class="zone px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <!-- Left: System Identity & Drive Source Context -->
+    <div class="flex items-center gap-3 min-w-0">
+      <!-- Custom Hexagonal BMS Optical Emblem -->
+      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+        <path d="M14 2L24.5 8V20L14 26L3.5 20V8L14 2Z" stroke="#8A8286" stroke-width="1.5" />
+        <path d="M14 6L21 10V18L14 22L7 18V10L14 6Z" stroke="#B5281A" stroke-width="1.2" />
+        <path d="M15.2 8.8L10.6 14.8H14.2L12.8 19.2L17.4 13.2H13.8L15.2 8.8Z" fill="#E8341C" />
+      </svg>
+
+      <div class="min-w-0">
+        <h1 class="text-[13px] font-semibold text-[#E8E3E5] leading-tight truncate">
+          Vision-Assisted Predictive BMS
+        </h1>
+        <div class="flex items-center gap-2.5 text-[11px] text-[#8A8286] mt-0.5 flex-wrap">
+          <span>Source: <strong class="font-medium text-[#E8E3E5]">UAH-DriveSet Replay</strong></span>
+          <span class="text-[#383238]">|</span>
+          <span>Road: <strong id="hdr-road" class="font-medium text-[#E8E3E5]">Urban Arterial</strong></span>
+          <span class="text-[#383238]">|</span>
+          <span>Elapsed: <strong id="hdr-elapsed" class="telemetry-num font-medium text-[#E8E3E5]">14:22</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Driving Scenario Selector Switchgear -->
+    <div class="flex items-center gap-1 flex-wrap" id="scenario-controls" role="group" aria-label="Driving replay scenario">
+      <button type="button" data-scenario="cruise" class="switch-btn">
+        <span class="pip"></span><span>Highway Cruise</span>
+      </button>
+      <button type="button" data-scenario="stop_and_go" class="switch-btn is-active">
+        <span class="pip pip-ember"></span><span>Urban Stop-Go</span>
+      </button>
+      <button type="button" data-scenario="steep_incline" class="switch-btn">
+        <span class="pip"></span><span>Steep Incline</span>
+      </button>
+      <button type="button" data-scenario="harsh_braking" class="switch-btn is-critical">
+        <span class="pip"></span><span>Harsh Braking</span>
+      </button>
+    </div>
+
+    <!-- Right: Quiet Pipeline Health + Console Controls -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="hidden xl:flex items-center gap-2 px-2.5 py-1 well text-[11px] text-[#8A8286]" title="Video, Fusion Model, Recommendation Engine, Virtual CAN Bus pipeline latency">
+        <span id="pipeline-pip" class="pip pip-safe"></span>
+        <span>Pipeline</span>
+        <span id="hdr-lat" class="telemetry-num text-[#E8E3E5]">14.6 ms</span>
+        <span class="text-[#7C7478] telemetry-num">/ 33 ms</span>
+        <span class="text-[#383238]">|</span>
+        <span id="hdr-fps" class="telemetry-num text-[#E8E3E5]">59 fps</span>
+      </div>
+
+      <button type="button" id="btn-pause" class="switch-btn switch-compact" aria-pressed="false">
+        <svg id="icon-pause" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="3.5" y="3" width="3" height="10" fill="currentColor" />
+          <rect x="9.5" y="3" width="3" height="10" fill="currentColor" />
+        </svg>
+        <span id="btn-pause-label">Pause</span>
+      </button>
+
+      <button type="button" id="btn-motion" class="switch-btn switch-compact" aria-pressed="false" title="Toggle reduced motion">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.4" />
+          <path d="M5 8H11" stroke="#B5281A" stroke-width="1.5" />
+        </svg>
+        <span id="btn-motion-label">Motion: On</span>
+      </button>
+
+      <button type="button" id="btn-reset" class="switch-btn switch-compact">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.2 6.5A5.2 5.2 0 1 1 4 11.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" />
+          <path d="M2.8 3.2V6.8H6.4" stroke="#B5281A" stroke-width="1.5" stroke-linecap="square" />
+        </svg>
+        <span>Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ASYMMETRIC COCKPIT WORKSPACE -->
+  <main id="cockpit-main" class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+
+    <!-- LEFT COLUMN (col-span-3): VISION FEED + DRIVING-CONTEXT LEADING INDICATORS -->
+    <section id="vision-pane" class="lg:col-span-3 zone flex flex-col min-h-0 overflow-hidden transition-all">
+      <header class="px-3 py-2 divider-b flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- Custom Dashcam Reticle Icon -->
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="shrink-0 text-[#8A8286]">
+            <path d="M2.5 6.5V3.5H5.5M14.5 3.5H17.5V6.5M17.5 13.5V16.5H14.5M5.5 16.5H2.5V13.5" stroke="currentColor" stroke-width="1.5" />
+            <circle cx="10" cy="10" r="3.4" stroke="#B5281A" stroke-width="1.5" />
+            <circle cx="10" cy="10" r="1.2" fill="#E8341C" />
+          </svg>
+          <div class="min-w-0">
+            <h2 class="text-[12px] font-semibold text-[#E8E3E5] truncate">Driving Context</h2>
+            <p class="text-[11px] text-[#8A8286] truncate">Why the stress score moves</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="toggle-yolo" class="switch-btn switch-compact is-active" aria-pressed="true">Boxes</button>
+          <button type="button" id="toggle-flow" class="switch-btn switch-compact is-active" aria-pressed="true">Flow</button>
+          <button type="button" id="toggle-tilt" class="switch-btn switch-compact is-active" aria-pressed="true">Pitch</button>
+          <button type="button" id="btn-expand-video" class="switch-btn switch-compact" aria-pressed="false" title="Cycle video pane width (Compact / Wide / Theater)">Wide</button>
+        </div>
+      </header>
+
+      <div class="flex-1 min-h-0 p-2.5 flex flex-col gap-2.5 overflow-y-auto console-scroll">
+        <!-- Dashcam Viewport -->
+        <div id="dashcam-viewport" class="relative well overflow-hidden shrink-0" style="height: 220px; min-height: 140px; max-height: 680px; resize: vertical;">
+          <canvas id="dashcam-canvas" class="w-full h-full block"></canvas>
+          <div class="absolute top-2 left-2 px-1.5 py-0.5 bg-[#0A0A0B]/90 border border-[#262226] text-[10px] text-[#E8E3E5] flex items-center gap-1.5">
+            <span class="pip pip-signal"></span>
+            <span id="cam-speed" class="telemetry-num">24 km/h</span>
+            <span class="text-[#7C7478]">|</span>
+            <span id="cam-style" class="text-[#D98A3D] font-medium">Congested</span>
+          </div>
+          <div id="harsh-alert-badge" class="hidden absolute top-2 right-2 px-1.5 py-0.5 bg-[#E8341C] text-[#0A0A0B] text-[10px] font-bold flex items-center gap-1">
+            <!-- Custom Triangle Alert Icon for colorblind redundancy -->
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M6 1.5L11 10.5H1L6 1.5Z" stroke="#0A0A0B" stroke-width="1.4" />
+              <path d="M6 4.8V7.4M6 8.8V9.2" stroke="#0A0A0B" stroke-width="1.4" />
+            </svg>
+            <span>Harsh Brake</span>
+          </div>
+          <div class="absolute bottom-1.5 left-2 right-2 flex items-center justify-between text-[10px] text-[#8A8286] pointer-events-none">
+            <span>YOLOv8n + Optical Flow</span>
+            <span id="cam-ttc" class="telemetry-num text-[#E8E3E5]">Min TTC 2.1 s</span>
+          </div>
+        </div>
+
+        <!-- Vertical Drag-Resize Handle for Dashcam Viewport -->
+        <div id="dashcam-resize-bar" role="separator" aria-orientation="horizontal" aria-label="Drag to resize video height"
+          title="Drag up or down to resize video height"
+          class="h-2 -mt-1.5 mb-0.5 flex items-center justify-center cursor-ns-resize select-none group shrink-0">
+          <div class="w-12 h-1 bg-[#262226] group-hover:bg-[#B5281A] transition-colors"></div>
+        </div>
+
+        <!-- Live 60/30/10 Training (100% Unique Clips) & Real-Speed Clip Deck -->
+        <div class="well px-2 py-1.5 shrink-0 flex flex-col gap-1.5 border border-[#262226]">
+          <div class="flex items-center justify-between gap-1 text-[10px] text-[#8A8286]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span id="split-badge" class="px-1 py-0.5 bg-[#D98A3D]/20 border border-[#D98A3D]/60 text-[#D98A3D] font-semibold tracking-tight shrink-0">TRAIN 60%</span>
+              <span id="clip-counter" class="telemetry-num text-[#E8E3E5] font-medium shrink-0">Clip 1 / 1</span>
+              <span id="clip-frame-pos" class="telemetry-num text-[#7C7478] truncate">F 0 / 0</span>
+            </div>
+            <button id="btn-live-train" type="button" class="switch-btn is-active px-1.5 py-0.5 text-[10px] shrink-0" aria-pressed="true">Train: Live</button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1 text-[10px] bg-[#0A0A0B] border border-[#262226] px-1.5 py-1">
+            <div><span class="text-[#7C7478] block text-[9px]">Train Loss</span><span id="rt-train-loss" class="telemetry-num text-[#D98A3D] font-medium">--</span></div>
+            <div><span class="text-[#7C7478] block text-[9px]">Test MAE</span><span id="rt-test-mae" class="telemetry-num text-[#E8E3E5] font-medium">--</span></div>
+            <div><span class="text-[#7C7478] block text-[9px]">Eval Acc</span><span id="rt-eval-acc" class="telemetry-num text-[#4E8C68] font-medium">--</span></div>
+            <div><span class="text-[#7C7478] block text-[9px]">Updates</span><span id="rt-train-steps" class="telemetry-num text-[#E8E3E5] font-medium">0</span></div>
+          </div>
+
+          <div id="split-filter-bar" class="grid grid-cols-4 gap-1">
+            <button type="button" data-split="all" class="switch-btn is-active py-0.5 text-[10px]" aria-pressed="true">All</button>
+            <button type="button" data-split="train" class="switch-btn py-0.5 text-[10px]" aria-pressed="false">Train 60%</button>
+            <button type="button" data-split="test" class="switch-btn py-0.5 text-[10px]" aria-pressed="false">Test 30%</button>
+            <button type="button" data-split="eval" class="switch-btn py-0.5 text-[10px]" aria-pressed="false">Eval 10%</button>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <select id="clip-select" aria-label="Select unique dataset video clip"
+              class="flex-1 min-w-0 bg-[#0A0A0B] border border-[#262226] text-[#E8E3E5] text-[10px] px-1.5 py-1 focus:outline-none focus:border-[#B5281A]">
+              <option value="">Scanning unique dataset clips...</option>
+            </select>
+            <button id="btn-prev-clip" type="button" class="switch-btn px-1.5 py-1 text-[10px] shrink-0">Prev</button>
+            <button id="btn-next-clip" type="button" class="switch-btn px-1.5 py-1 text-[10px] shrink-0">Next</button>
+          </div>
+
+          <div class="flex items-center justify-between gap-1 text-[10px]">
+            <span class="text-[#8A8286] shrink-0">Drive Speed <span id="clip-native-fps" class="telemetry-num text-[#7C7478]">(12 fps)</span></span>
+            <div id="speed-controls" class="flex items-center gap-1">
+              <button type="button" data-speed="0.5" class="switch-btn px-1.5 py-0.5 text-[10px]" aria-pressed="false">0.5x</button>
+              <button type="button" data-speed="1.0" class="switch-btn is-active px-1.5 py-0.5 text-[10px]" aria-pressed="true">1.0x</button>
+              <button type="button" data-speed="1.5" class="switch-btn px-1.5 py-0.5 text-[10px]" aria-pressed="false">1.5x</button>
+              <button type="button" data-speed="2.0" class="switch-btn px-1.5 py-0.5 text-[10px]" aria-pressed="false">2.0x</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Video-Derived Leading Indicators with Stress Contribution Bars -->
+        <div class="flex flex-col gap-2 flex-1">
+          <div class="flex items-center justify-between text-[11px] text-[#8A8286] px-0.5">
+            <span>Leading visual features</span>
+            <span>Stress weight</span>
+          </div>
+
+          <!-- Feature 1: Harsh Braking / Accel -->
+          <div class="well p-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="flex items-center gap-1.5 text-[#E8E3E5]">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M3 6H12M12 6L9.5 3.8M12 6L9.5 8.2" stroke="#8A8286" stroke-width="1.5" stroke-linecap="square" />
+                  <path d="M5 10.5H16.5M16.5 10.5L13.8 8M16.5 10.5L13.8 13" stroke="#E8341C" stroke-width="1.6" stroke-linecap="square" />
+                  <path d="M3 15H11M11 15L8.8 13M11 15L8.8 17" stroke="#8A8286" stroke-width="1.5" stroke-linecap="square" />
+                </svg>
+                Harsh braking / decel
+              </span>
+              <span class="telemetry-num font-semibold text-[#E8E3E5]"><span id="val-braking">0.42</span> g</span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full bg-[#1C191C] overflow-hidden">
+              <div id="bar-braking" class="h-full bg-[#D98A3D]" style="width: 48%;"></div>
+            </div>
+          </div>
+
+          <!-- Feature 2: Traffic Density Proxy -->
+          <div class="well p-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="flex items-center gap-1.5 text-[#E8E3E5]">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="3" y="4" width="6" height="5" stroke="#8A8286" stroke-width="1.4" />
+                  <rect x="11" y="11" width="6" height="5" stroke="#B5281A" stroke-width="1.4" />
+                  <rect x="13" y="12.5" width="2" height="2" fill="#E8341C" />
+                </svg>
+                Traffic density proxy
+              </span>
+              <span class="telemetry-num font-semibold text-[#E8E3E5]"><span id="val-traffic">82</span>% <span id="val-veh-count" class="text-[#8A8286] font-normal">(5 veh)</span></span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full bg-[#1C191C] overflow-hidden">
+              <div id="bar-traffic" class="h-full bg-[#B5281A]" style="width: 82%;"></div>
+            </div>
+          </div>
+
+          <!-- Feature 3: Road Incline -->
+          <div class="well p-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="flex items-center gap-1.5 text-[#E8E3E5]">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7.2" stroke="#8A8286" stroke-width="1.3" />
+                  <path d="M3.5 11.5L16.5 8.5" stroke="#B5281A" stroke-width="1.6" />
+                  <circle cx="10" cy="10" r="1.4" fill="#E8341C" />
+                </svg>
+                Road incline (horizon)
+              </span>
+              <span class="telemetry-num font-semibold text-[#E8E3E5]"><span id="val-incline">+1.4</span>°</span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full bg-[#1C191C] overflow-hidden">
+              <div id="bar-incline" class="h-full bg-[#D98A3D]" style="width: 24%;"></div>
+            </div>
+          </div>
+
+          <!-- Feature 4: Stop-and-Go Frequency -->
+          <div class="well p-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="flex items-center gap-1.5 text-[#E8E3E5]">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M2.5 14H6.5V6H10.5V14H14.5V8.5H17.5" stroke="#B5281A" stroke-width="1.5" stroke-linejoin="miter" />
+                </svg>
+                Stop-and-go frequency
+              </span>
+              <span class="telemetry-num font-semibold text-[#E8E3E5]"><span id="val-stopgo">5.2</span> /min</span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full bg-[#1C191C] overflow-hidden">
+              <div id="bar-stopgo" class="h-full bg-[#B5281A]" style="width: 74%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CENTER DOMINANT ZONE (col-span-6): HEADLINE STRESS SCORE + RANGE DIVERGENCE + PACK DEGRADATION -->
+    <div class="lg:col-span-6 flex flex-col gap-2.5 min-h-0">
+
+      <!-- DOMINANT TOP: BATTERY STRESS SCORE VS. ELECTRICAL-ONLY BASELINE -->
+      <section id="stress-card" class="zone-dominant p-3 flex flex-col gap-3 shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <!-- Custom Stress Waveform Icon -->
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M2 10.5H5.2L7.2 5.2L10 15.2L12.6 8.2L14.4 10.5H18" stroke="#E8341C" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" />
+            </svg>
+            <div>
+              <h2 class="text-[13px] font-semibold text-[#E8E3E5]">Battery Stress Score</h2>
+              <p class="text-[11px] text-[#8A8286]">Multimodal fusion output compared to electrical-signal-only baseline</p>
+            </div>
+          </div>
+
+          <!-- Colorblind-safe State Badge (Icon + Text + Color) -->
+          <div id="stress-status-pill" class="px-2 py-1 well flex items-center gap-1.5 text-[11px] font-medium">
+            <span id="stress-status-pip" class="pip pip-ember"></span>
+            <span id="stress-status-text" class="text-[#D98A3D]">Elevated</span>
+            <span class="text-[#383238]">|</span>
+            <span id="vision-lead-text" class="telemetry-num text-[#E8E3E5]">+2.1 s lead</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-3 items-center">
+          <!-- Custom SVG Dual-Marker Instrumentation Dial (Fusion Needle + Electrical Baseline Marker) -->
+          <div class="col-span-12 sm:col-span-5 flex flex-col items-center justify-center">
+            <svg viewBox="0 0 210 144" class="w-48 h-32" role="img" aria-label="Battery stress score gauge">
+              <!-- Track Background (240 deg arc) -->
+              <g transform="translate(105, 92) rotate(150)">
+                <circle r="70" cx="0" cy="0" fill="none" stroke="#221E22" stroke-width="10" stroke-dasharray="293.2 439.8" />
+                <!-- Safe envelope segment (0-45) -->
+                <circle r="70" cx="0" cy="0" fill="none" stroke="#4E8C68" stroke-opacity="0.35" stroke-width="10" stroke-dasharray="131.9 439.8" />
+                <!-- Active Fusion Stress Arc -->
+                <circle id="stress-arc" r="70" cx="0" cy="0" fill="none" stroke="#B5281A" stroke-width="10" stroke-dasharray="293.2 439.8" stroke-dashoffset="112" style="transition: stroke-dashoffset 220ms linear, stroke 200ms ease;" />
+              </g>
+
+              <!-- Electrical-Only Baseline Tick Marker on Dial -->
+              <g id="baseline-tick-group" transform="translate(105, 92) rotate(-18)" style="transition: transform 280ms linear;">
+                <line x1="0" y1="-79" x2="0" y2="-61" stroke="#8A8286" stroke-width="2.5" />
+                <polygon points="-3.5,-83 3.5,-83 0,-77" fill="#8A8286" />
+              </g>
+
+              <!-- Moving Brake-Light Red Fusion Needle -->
+              <g id="stress-needle-group" transform="translate(105, 92) rotate(24)" style="transition: transform 220ms linear;">
+                <line x1="0" y1="6" x2="0" y2="-62" stroke="#B5281A" stroke-width="2.4" />
+                <circle cx="0" cy="0" r="4.5" fill="#151315" stroke="#E8341C" stroke-width="2" />
+              </g>
+
+              <!-- Headline Numeric Readout (Flat, Zero Gradient Wash) -->
+              <text id="stress-value-text" x="105" y="122" text-anchor="middle" fill="#E8E3E5" class="telemetry-num font-bold" font-size="28">62</text>
+              <text x="105" y="137" text-anchor="middle" fill="#8A8286" font-size="10">of 100 stress index</text>
+            </svg>
+          </div>
+
+          <!-- Comparison Breakdown + Pack Electrical Telemetry -->
+          <div class="col-span-12 sm:col-span-7 flex flex-col gap-2">
+            <!-- Model vs Electrical-Only Delta Strip -->
+            <div class="well px-3 py-2 grid grid-cols-3 gap-2">
+              <div>
+                <div class="text-[10px] text-[#8A8286]">Fusion model</div>
+                <div id="val-stress-model" class="telemetry-num text-[17px] font-semibold text-[#E8E3E5] mt-0.5">62.0</div>
+              </div>
+              <div class="border-l border-[#262226] pl-2.5">
+                <div class="text-[10px] text-[#8A8286]">Electrical-only</div>
+                <div id="val-stress-elec" class="telemetry-num text-[17px] font-semibold text-[#8A8286] mt-0.5">41.5</div>
+              </div>
+              <div class="border-l border-[#262226] pl-2.5">
+                <div class="text-[10px] text-[#8A8286]">Vision delta</div>
+                <div id="val-stress-delta" class="telemetry-num text-[17px] font-semibold text-[#D98A3D] mt-0.5">+20.5</div>
+              </div>
+            </div>
+
+            <!-- Pack Electrical Telemetry Row -->
+            <div class="grid grid-cols-4 gap-2">
+              <div class="well px-2.5 py-1.5">
+                <div class="text-[10px] text-[#8A8286]">Pack SoC</div>
+                <div class="telemetry-num text-[13px] font-semibold text-[#E8E3E5] mt-0.5"><span id="val-soc">78.4</span>%</div>
+              </div>
+              <div class="well px-2.5 py-1.5">
+                <div class="text-[10px] text-[#8A8286]">Efficiency</div>
+                <div class="telemetry-num text-[13px] font-semibold text-[#E8E3E5] mt-0.5"><span id="val-eff">184</span> <span class="text-[10px] text-[#8A8286] font-normal">Wh/km</span></div>
+              </div>
+              <div class="well px-2.5 py-1.5">
+                <div class="text-[10px] text-[#8A8286]">Cell temp</div>
+                <div class="telemetry-num text-[13px] font-semibold text-[#E8E3E5] mt-0.5"><span id="val-temp">37.4</span> °C</div>
+              </div>
+              <div class="well px-2.5 py-1.5">
+                <div class="text-[10px] text-[#8A8286]">HV bus</div>
+                <div class="telemetry-num text-[12px] font-semibold text-[#E8E3E5] mt-0.5"><span id="val-volt">389</span>V / <span id="val-curr">118</span>A</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MIDDLE: DYNAMIC RANGE VS. NAIVE STATIC BASELINE (DIVERGENCE OVER DRIVE) -->
+      <section class="zone flex-1 min-h-[185px] flex flex-col overflow-hidden">
+        <header class="px-3 py-1.5 divider-b flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 15L8 10L12 12L17 5" stroke="#B5281A" stroke-width="1.6" />
+              <path d="M3 11L17 9" stroke="#8A8286" stroke-width="1.3" stroke-dasharray="3 2" />
+            </svg>
+            <h2 class="text-[12px] font-semibold text-[#E8E3E5]">Dynamic Range vs. Naive Static Baseline</h2>
+          </div>
+
+          <div class="flex items-center gap-3 text-[11px]">
+            <span>Fusion <strong id="val-fusion-km" class="telemetry-num text-[#E8E3E5]">318.4 km</strong></span>
+            <span class="text-[#383238]">|</span>
+            <span>Static <strong id="val-static-km" class="telemetry-num text-[#8A8286]">341.8 km</strong></span>
+            <span class="text-[#383238]">|</span>
+            <span>Divergence <strong id="val-delta-km" class="telemetry-num text-[#E8341C]">-23.4 km</strong></span>
+          </div>
+        </header>
+
+        <div class="flex-1 min-h-0 p-2 relative">
+          <canvas id="range-chart"></canvas>
+        </div>
+      </section>
+
+      <!-- BOTTOM: LONG-TERM PACK DEGRADATION CURVE (ALWAYS VISIBLE) -->
+      <section class="zone h-[165px] shrink-0 flex flex-col overflow-hidden">
+        <header class="px-3 py-1.5 divider-b flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 4V16H17" stroke="#8A8286" stroke-width="1.3" />
+              <path d="M4.5 6.5C8.5 6.8 12.5 8.1 16.5 9.8" stroke="#4E8C68" stroke-width="1.6" />
+              <path d="M4.5 6.5C8.5 7.7 12.5 11.4 16.5 14.6" stroke="#E8341C" stroke-width="1.6" stroke-dasharray="3 2" />
+            </svg>
+            <h2 class="text-[12px] font-semibold text-[#E8E3E5]">Projected Pack Health (1,000-Cycle SoH)</h2>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] text-[#8A8286]">
+            <span class="flex items-center gap-1.5"><span class="pip pip-safe"></span>With intervention <strong id="soh-with" class="telemetry-num text-[#E8E3E5]">88.8%</strong></span>
+            <span class="flex items-center gap-1.5"><span class="pip pip-critical"></span>No intervention <strong class="telemetry-num text-[#8A8286]">77.5%</strong></span>
+          </div>
+        </header>
+
+        <div class="flex-1 min-h-0 p-2 relative">
+          <canvas id="degradation-chart"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT COLUMN (col-span-3): PRESCRIPTIVE ECU ACTION LOG + VIRTUAL CAN BUS -->
+    <div class="lg:col-span-3 flex flex-col gap-2.5 min-h-0">
+
+      <!-- TOP: ECU ACTION OVERRIDES & CHRONOLOGICAL LOG -->
+      <section class="zone flex-[1.15] min-h-[240px] flex flex-col overflow-hidden">
+        <header class="px-3 py-2 divider-b flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <!-- Custom ECU Shield Icon -->
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="shrink-0 text-[#8A8286]">
+              <path d="M10 2.5L16.5 5.2V10.2C16.5 14.1 13.7 16.8 10 18C6.3 16.8 3.5 14.1 3.5 10.2V5.2L10 2.5Z" stroke="currentColor" stroke-width="1.4" />
+              <path d="M7.5 11.5C7.5 8.8 9.6 7 12.8 7C12.8 10.2 11 12.3 8.3 12.3L7.5 11.5Z" fill="#B5281A" />
+            </svg>
+            <div class="min-w-0">
+              <h2 class="text-[12px] font-semibold text-[#E8E3E5] truncate">ECU Recommendation Log</h2>
+              <p class="text-[11px] text-[#8A8286] truncate">Simulated actions &amp; trigger rationale</p>
+            </div>
+          </div>
+          <span id="total-gain-badge" class="telemetry-num text-[11px] font-semibold text-[#4E8C68] shrink-0">+20.0 km</span>
+        </header>
+
+        <!-- Compact 2x2 Custom ECU Hardware Switches -->
+        <div class="p-2 divider-b grid grid-cols-2 gap-1.5 shrink-0" id="ecu-switches"></div>
+
+        <!-- Chronological ECU Action Log (Timestamp, Action, Reasoning) -->
+        <div id="ecu-log" class="flex-1 min-h-0 overflow-y-auto console-scroll p-2 flex flex-col gap-1.5 bg-[#0E0D0F]">
+        </div>
+      </section>
+
+      <!-- BOTTOM: VIRTUAL CAN BUS (vcan0) -->
+      <section class="zone flex-[0.85] min-h-[190px] flex flex-col overflow-hidden">
+        <header class="px-3 py-1.5 divider-b flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <!-- Custom Differential CAN Bus Icon -->
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="shrink-0 text-[#8A8286]">
+              <path d="M2.5 7H17.5M2.5 13H17.5" stroke="currentColor" stroke-width="1.3" />
+              <rect x="4.5" y="4.8" width="4" height="4.4" fill="#151315" stroke="#B5281A" stroke-width="1.4" />
+              <rect x="11.5" y="10.8" width="4" height="4.4" fill="#151315" stroke="#B5281A" stroke-width="1.4" />
+              <path d="M8.5 7L11.5 13" stroke="#E8341C" stroke-width="1.3" />
+            </svg>
+            <div class="min-w-0">
+              <h2 class="text-[12px] font-semibold text-[#E8E3E5] truncate">Virtual CAN Bus (vcan0)</h2>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="btn-can-pause" class="switch-btn switch-compact" aria-pressed="false">Hold</button>
+            <button type="button" id="btn-can-export" class="switch-btn switch-compact" title="Export vcan0 frames">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 2.5V10.2M8 10.2L5.2 7.4M8 10.2L10.8 7.4" stroke="#B5281A" stroke-width="1.5" stroke-linecap="square" />
+                <path d="M3 12.2V13.2H13V12.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="px-2 pt-1.5 pb-1 flex items-center gap-1 shrink-0" id="can-filters">
+          <button type="button" data-filter="ALL" class="switch-btn switch-compact is-active">All</button>
+          <button type="button" data-filter="ECU" class="switch-btn switch-compact">ECU</button>
+          <button type="button" data-filter="CRIT" class="switch-btn switch-compact">Critical</button>
+        </div>
+
+        <div id="can-terminal" class="flex-1 min-h-0 overflow-y-auto console-scroll mx-2 mb-2 p-2 well telemetry-num text-[10px] leading-relaxed">
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const SCENARIOS = {
+        cruise: {
+          road: 'Interstate Highway',
+          baseStress: 26,
+          baseElecStress: 23,
+          baseIncline: 0.7,
+          baseTraffic: 24,
+          baseBrakingG: 0.08,
+          baseWhKm: 150,
+          baseSpeed: 88,
+          style: 'Steady Cruise',
+          pip: 'pip-safe'
+        },
+        stop_and_go: {
+          road: 'Urban Arterial',
+          baseStress: 64,
+          baseElecStress: 42,
+          baseIncline: 1.4,
+          baseTraffic: 82,
+          baseBrakingG: 0.42,
+          baseWhKm: 198,
+          baseSpeed: 24,
+          style: 'Congested',
+          pip: 'pip-ember'
+        },
+        steep_incline: {
+          road: 'Mountain Grade',
+          baseStress: 77,
+          baseElecStress: 56,
+          baseIncline: 7.9,
+          baseTraffic: 38,
+          baseBrakingG: 0.14,
+          baseWhKm: 246,
+          baseSpeed: 62,
+          style: 'Sustained Climb',
+          pip: 'pip-ember'
+        },
+        harsh_braking: {
+          road: 'Ring Road Express',
+          baseStress: 91,
+          baseElecStress: 58,
+          baseIncline: -1.8,
+          baseTraffic: 76,
+          baseBrakingG: 0.86,
+          baseWhKm: 226,
+          baseSpeed: 44,
+          style: 'Aggressive',
+          pip: 'pip-critical'
+        }
+      };
+
+      const ECU_DEFS = [
+        {
+          id: 'eco_mode',
+          shortLabel: 'Eco-mode',
+          actionText: 'Eco-mode engaged',
+          gain: 11.4,
+          arbId: '0x1A4',
+          autoReason: 'Stop-and-go cycle frequency exceeded 4.5/min'
+        },
+        {
+          id: 'regen_boost',
+          shortLabel: 'Regen +12%',
+          actionText: 'Regen bias +12%',
+          gain: 8.6,
+          arbId: '0x2B0',
+          autoReason: 'Lead vehicle decel spike detected via optical flow'
+        },
+        {
+          id: 'hvac_throttle',
+          shortLabel: 'HVAC -25%',
+          actionText: 'HVAC throttled (-25%)',
+          gain: 6.2,
+          arbId: '0x31F',
+          autoReason: 'High discharge draw on sustained road incline'
+        },
+        {
+          id: 'torque_cap',
+          shortLabel: 'Throttle cap',
+          actionText: 'Throttle cap 78%',
+          gain: 5.1,
+          arbId: '0x4C2',
+          autoReason: 'Stress index > 75; clamping peak C-rate below 2.1C'
+        }
+      ];
+
+      const DEGRADATION_CYCLES = ['0', '100', '200', '300', '400', '500', '600', '700', '800', '900', '1000'];
+      const DEGRADATION_NO_INTERVENTION = [100, 98.45, 96.74, 94.88, 92.86, 90.69, 88.36, 85.88, 83.24, 80.45, 77.5];
+
+      const state = {
+        scenario: 'stop_and_go',
+        paused: false,
+        liveConnected: false,
+        hasLiveFrame: false,
+        liveImg: new Image(),
+        liveTrainEnabled: true,
+        playbackSpeed: 1.0,
+        splitFilter: 'all',
+        allClipsCatalog: [],
+        videoExpandMode: 0,
+        reducedMotion: false,
+        canPaused: false,
+        canFilter: 'ALL',
+        showYolo: true,
+        showFlow: true,
+        showTilt: true,
+        tick: 0,
+        elapsedSec: 862, // 14:22
+        soc: 78.4,
+        speedKmh: 24,
+        roadInclineDeg: 1.4,
+        harshBrakingG: 0.42,
+        trafficDensity: 82,
+        vehicleCount: 5,
+        ecuActive: {
+          eco_mode: true,
+          regen_boost: true,
+          hvac_throttle: false,
+          torque_cap: false
+        },
+        ecuLog: [],
+        historyLabels: [],
+        historyFusion: [],
+        historyStatic: [],
+        canFrames: []
+      };
+
+      const el = (id) => document.getElementById(id);
+      const canvas = el('dashcam-canvas');
+      const ctx = canvas.getContext('2d');
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = Math.max(260, Math.floor(rect.width));
+        canvas.height = Math.max(170, Math.floor(rect.height));
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Chart 1: Dynamic Range vs. Naive Static Baseline (Divergence)
+      const rangeChart = new Chart(el('range-chart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'Dynamic Fusion (km)',
+              data: [],
+              borderColor: '#B5281A',
+              backgroundColor: 'rgba(181, 40, 26, 0.14)',
+              borderWidth: 2,
+              fill: '+1', // shades exact divergence between Fusion and Static baseline
+              tension: 0.25,
+              pointRadius: 0
+            },
+            {
+              label: 'Naive Static Baseline (km)',
+              data: [],
+              borderColor: '#8A8286',
+              borderDash: [4, 4],
+              borderWidth: 1.5,
+              fill: false,
+              tension: 0.2,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { color: '#8A8286', boxWidth: 10, padding: 8, font: { size: 10 } }
+            },
+            tooltip: {
+              backgroundColor: '#151315',
+              borderColor: '#383238',
+              borderWidth: 1,
+              titleColor: '#E8E3E5',
+              bodyColor: '#E8E3E5'
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#1E1B1E' },
+              ticks: { color: '#8A8286', maxTicksLimit: 7, font: { family: 'JetBrains Mono', size: 9 } }
+            },
+            y: {
+              grid: { color: '#1E1B1E' },
+              ticks: { color: '#8A8286', font: { family: 'JetBrains Mono', size: 9 } }
+            }
+          }
+        }
+      });
+
+      // Chart 2: Long-Term Pack Degradation Curve (Always Visible)
+      const degradationChart = new Chart(el('degradation-chart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: DEGRADATION_CYCLES,
+          datasets: [
+            {
+              label: 'With ECU Intervention (SoH %)',
+              data: [],
+              borderColor: '#4E8C68',
+              borderWidth: 2,
+              fill: false,
+              tension: 0.25,
+              pointRadius: 0
+            },
+            {
+              label: 'No-Intervention Baseline (SoH %)',
+              data: DEGRADATION_NO_INTERVENTION,
+              borderColor: '#E8341C',
+              borderDash: [4, 3],
+              borderWidth: 1.6,
+              fill: false,
+              tension: 0.25,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#151315',
+              borderColor: '#383238',
+              borderWidth: 1,
+              titleColor: '#E8E3E5',
+              bodyColor: '#E8E3E5'
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#1E1B1E' },
+              ticks: { color: '#8A8286', font: { family: 'JetBrains Mono', size: 9 } }
+            },
+            y: {
+              min: 74,
+              max: 100,
+              grid: { color: '#1E1B1E' },
+              ticks: { color: '#8A8286', stepSize: 10, font: { family: 'JetBrains Mono', size: 9 } }
+            }
+          }
+        }
+      });
+
+      function updateDegradationCurve() {
+        const activeCount = Object.values(state.ecuActive).filter(Boolean).length;
+        const preservationFactor = 0.45 + activeCount * 0.14; // more active ECU controls -> slower fade
+        const withSeries = DEGRADATION_NO_INTERVENTION.map((baseSoh, idx) => {
+          const loss = 100 - baseSoh;
+          const mitigatedLoss = loss * (1 - Math.min(0.55, preservationFactor));
+          return Number((100 - mitigatedLoss).toFixed(2));
+        });
+        degradationChart.data.datasets[0].data = withSeries;
+        degradationChart.update('none');
+        el('soh-with').textContent = withSeries[withSeries.length - 1].toFixed(1) + '%';
+      }
+
+      function renderEcuSwitches() {
+        const container = el('ecu-switches');
+        let totalGain = 0;
+        container.innerHTML = ECU_DEFS.map((ecu) => {
+          const on = !!state.ecuActive[ecu.id];
+          if (on) totalGain += ecu.gain;
+          return `
+            <button type="button" data-ecu="${ecu.id}" class="ecu-toggle ${on ? 'is-engaged' : ''}" aria-pressed="${on}">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <span class="pip ${on ? 'pip-signal' : ''}"></span>
+                <span class="truncate font-medium">${ecu.shortLabel}</span>
+              </span>
+              <span class="telemetry-num text-[10px] ${on ? 'text-[#4E8C68]' : 'text-[#7C7478]'}">+${ecu.gain.toFixed(1)}</span>
+            </button>
+          `;
+        }).join('');
+        el('total-gain-badge').textContent = `+${totalGain.toFixed(1)} km`;
+        updateDegradationCurve();
+      }
+
+      function pushEcuLogRow(action, reasoning, severity) {
+        const ts = new Date().toTimeString().slice(0, 8);
+        state.ecuLog.unshift({ ts, action, reasoning, severity });
+        if (state.ecuLog.length > 24) state.ecuLog.length = 24;
+        renderEcuLog();
+      }
+
+      function renderEcuLog() {
+        const container = el('ecu-log');
+        container.innerHTML = state.ecuLog.map((row) => {
+          const pipCls = row.severity === 'critical' ? 'pip-critical' : row.severity === 'safe' ? 'pip-safe' : 'pip-signal';
+          return `
+            <div class="px-2 py-1.5 border-b border-[#201D20] last:border-b-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 text-[11px] font-semibold text-[#E8E3E5]">
+                  <span class="pip ${pipCls}"></span>
+                  ${row.action}
+                </span>
+                <span class="telemetry-num text-[10px] text-[#8A8286]">${row.ts}</span>
+              </div>
+              <p class="text-[11px] text-[#8A8286] mt-0.5 leading-snug">${row.reasoning}</p>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderCanLog() {
+        const container = el('can-terminal');
+        const filtered = state.canFrames.filter((f) => {
+          if (state.canFilter === 'ECU') return f.severity === 'ecu';
+          if (state.canFilter === 'CRIT') return f.severity === 'critical';
+          return true;
+        });
+
+        container.innerHTML = filtered.slice(0, 48).map((f) => {
+          const idColor =
+            f.severity === 'critical'
+              ? 'text-[#E8341C] font-semibold'
+              : f.severity === 'ecu'
+              ? 'text-[#4E8C68] font-semibold'
+              : 'text-[#E8E3E5]';
+          return `
+            <div class="py-1 border-b border-[#1E1B1E] last:border-b-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[#8A8286]">${f.ts}</span>
+                <span class="${idColor}">${f.arbId} [8]</span>
+              </div>
+              <div class="text-[#B8B0B4]">${f.payload}</div>
+              <div class="text-[9px] text-[#8A8286] truncate">${f.signal}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function formatElapsed(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function stepTelemetry(triggeredEcuId) {
+        state.tick += 1;
+        state.elapsedSec += 1;
+        const p = SCENARIOS[state.scenario];
+        const wave = Math.sin(state.tick * 0.42);
+        const jitter = (Math.random() - 0.5) * 3.5;
+
+        const ecuMitigation =
+          (state.ecuActive.eco_mode ? 5.5 : 0) +
+          (state.ecuActive.regen_boost ? 4.2 : 0) +
+          (state.ecuActive.hvac_throttle ? 2.8 : 0) +
+          (state.ecuActive.torque_cap ? 3.5 : 0);
+
+        const stress = Math.max(8, Math.min(99, p.baseStress + wave * 5 + jitter - ecuMitigation * 0.68));
+        const elecStress = Math.max(8, Math.min(95, p.baseElecStress + wave * 3.5 + (Math.random() - 0.5) * 2.5));
+        const stressDelta = stress - elecStress;
+
+        const brakingG = Math.max(0.02, p.baseBrakingG + (Math.random() - 0.45) * 0.11);
+        const incline = Number((p.baseIncline + Math.sin(state.tick * 0.25) * 0.55).toFixed(1));
+        const traffic = Math.max(5, Math.min(100, Math.round(p.baseTraffic + wave * 6)));
+        const speed = Math.max(0, Math.round(p.baseSpeed + wave * 5));
+        const stopGo = Number(((traffic / 100) * 6.4).toFixed(1));
+
+        state.soc = Math.max(12, state.soc - (0.015 + (stress / 100) * 0.022));
+        state.speedKmh = speed;
+        state.roadInclineDeg = incline;
+        state.harshBrakingG = brakingG;
+        state.trafficDensity = traffic;
+        state.vehicleCount = Math.max(1, Math.round(traffic / 14));
+
+        const staticKm = Number(((state.soc / 100) * 75 * (1000 / 172)).toFixed(1));
+        const effWhKm = Math.round(p.baseWhKm - ecuMitigation * 2.0 + wave * 4.5);
+        const fusionKm = Number((staticKm * (172 / Math.max(118, effWhKm))).toFixed(1));
+        const deltaKm = fusionKm - staticKm;
+
+        // Top Bar
+        const latMs = (13.8 + Math.random() * 2.8).toFixed(1);
+        el('hdr-road').textContent = p.road;
+        el('hdr-elapsed').textContent = formatElapsed(state.elapsedSec);
+        el('hdr-lat').textContent = `${latMs} ms`;
+        el('hdr-fps').textContent = `${Math.round(57 + Math.random() * 3)} fps`;
+        el('pipeline-pip').className = 'pip ' + (Number(latMs) < 28 ? 'pip-safe' : 'pip-ember');
+
+        // Left Pane: Driving Context
+        el('cam-speed').textContent = `${speed} km/h`;
+        el('cam-style').textContent = p.style;
+        el('cam-ttc').textContent = `Min TTC ${Math.max(0.7, (3.6 - brakingG * 2.9)).toFixed(1)} s`;
+        el('harsh-alert-badge').classList.toggle('hidden', brakingG < 0.5);
+
+        el('val-braking').textContent = brakingG.toFixed(2);
+        el('bar-braking').style.width = `${Math.min(100, Math.round(brakingG * 105))}%`;
+        el('bar-braking').style.backgroundColor = brakingG >= 0.5 ? '#E8341C' : '#D98A3D';
+
+        el('val-traffic').textContent = String(traffic);
+        el('val-veh-count').textContent = `(${state.vehicleCount} veh)`;
+        el('bar-traffic').style.width = `${traffic}%`;
+
+        el('val-incline').textContent = `${incline > 0 ? '+' : ''}${incline.toFixed(1)}`;
+        el('bar-incline').style.width = `${Math.min(100, Math.round(Math.abs(incline) * 10))}%`;
+        el('bar-incline').style.backgroundColor = Math.abs(incline) >= 5 ? '#E8341C' : '#D98A3D';
+
+        el('val-stopgo').textContent = stopGo.toFixed(1);
+        el('bar-stopgo').style.width = `${Math.min(100, Math.round((stopGo / 7) * 100))}%`;
+
+        // Center Dominant Gauge (240° sweep: -120° to +120°)
+        const isCritical = stress >= 72;
+        const isElevated = stress >= 45 && stress < 72;
+        const activeColor = isCritical ? '#E8341C' : isElevated ? '#B5281A' : '#4E8C68';
+
+        const arcLen = 293.2;
+        el('stress-arc').style.strokeDashoffset = String(arcLen * (1 - stress / 100));
+        el('stress-arc').style.stroke = activeColor;
+
+        const needleDeg = -120 + (stress / 100) * 240;
+        const baseDeg = -120 + (elecStress / 100) * 240;
+        el('stress-needle-group').setAttribute('transform', `translate(105, 92) rotate(${needleDeg.toFixed(1)})`);
+        el('baseline-tick-group').setAttribute('transform', `translate(105, 92) rotate(${baseDeg.toFixed(1)})`);
+
+        el('stress-value-text').textContent = String(Math.round(stress));
+        el('val-stress-model').textContent = stress.toFixed(1);
+        el('val-stress-elec').textContent = elecStress.toFixed(1);
+        el('val-stress-delta').textContent = `${stressDelta >= 0 ? '+' : ''}${stressDelta.toFixed(1)}`;
+        el('val-stress-delta').style.color = stressDelta >= 15 ? '#E8341C' : stressDelta >= 5 ? '#D98A3D' : '#4E8C68';
+
+        el('stress-card').classList.toggle('is-critical', isCritical);
+        el('stress-status-pip').className = 'pip ' + (isCritical ? 'pip-critical' : isElevated ? 'pip-ember' : 'pip-safe');
+        el('stress-status-text').textContent = isCritical ? 'Out of Envelope' : isElevated ? 'Elevated' : 'Safe Envelope';
+        el('stress-status-text').style.color = isCritical ? '#E8341C' : isElevated ? '#D98A3D' : '#4E8C68';
+        el('vision-lead-text').textContent = `+${(1.3 + (stress / 100) * 1.2).toFixed(1)} s lead`;
+
+        el('val-soc').textContent = state.soc.toFixed(1);
+        el('val-eff').textContent = String(effWhKm);
+        el('val-temp').textContent = (31.2 + (stress / 100) * 11.4).toFixed(1);
+        el('val-volt').textContent = String(Math.round(396.4 - (100 - state.soc) * 0.32));
+        el('val-curr').textContent = String(Math.round(42 + (stress / 100) * 135));
+
+        // Range Divergence Chart
+        el('val-fusion-km').textContent = `${fusionKm.toFixed(1)} km`;
+        el('val-static-km').textContent = `${staticKm.toFixed(1)} km`;
+        el('val-delta-km').textContent = `${deltaKm >= 0 ? '+' : ''}${deltaKm.toFixed(1)} km`;
+        el('val-delta-km').style.color = deltaKm >= 0 ? '#4E8C68' : '#E8341C';
+
+        const now = new Date();
+        state.historyLabels.push(now.toTimeString().slice(3, 8));
+        state.historyFusion.push(fusionKm);
+        state.historyStatic.push(staticKm);
+        if (state.historyLabels.length > 32) {
+          state.historyLabels.shift();
+          state.historyFusion.shift();
+          state.historyStatic.shift();
+        }
+        rangeChart.data.labels = state.historyLabels;
+        rangeChart.data.datasets[0].data = state.historyFusion;
+        rangeChart.data.datasets[1].data = state.historyStatic;
+        rangeChart.update('none');
+
+        // Periodic automatic ECU log entry when harsh event spikes
+        if (state.tick % 9 === 0 && isCritical) {
+          pushEcuLogRow(
+            'Pre-emptive regen ramp',
+            `Vision detected ${brakingG.toFixed(2)} g decel & ${traffic}% traffic density (+${stressDelta.toFixed(0)} pt over electrical baseline)`,
+            'critical'
+          );
+        }
+
+        // Virtual CAN frames
+        if (!state.canPaused) {
+          const tsStr = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+          const hexS = Math.round(stress).toString(16).toUpperCase().padStart(2, '0');
+          const hexSoc = Math.round(state.soc * 2).toString(16).toUpperCase().padStart(2, '0');
+          const hexEff = Math.min(255, effWhKm).toString(16).toUpperCase().padStart(2, '0');
+
+          state.canFrames.unshift({
+            ts: tsStr,
+            arbId: '0x18F',
+            payload: `${hexS} ${hexSoc} ${hexEff} 04 1C 00 A2 7F`,
+            signal: `STRESS=${Math.round(stress)} ELEC=${Math.round(elecStress)} SOC=${state.soc.toFixed(1)}%`,
+            severity: isCritical ? 'critical' : 'info'
+          });
+
+          if (triggeredEcuId) {
+            const def = ECU_DEFS.find((d) => d.id === triggeredEcuId);
+            if (def) {
+              state.canFrames.unshift({
+                ts: tsStr,
+                arbId: def.arbId,
+                payload: `${state.ecuActive[def.id] ? '01' : '00'} 02 1E 00 4A 00 00 FF`,
+                signal: `ECU_CMD ${def.shortLabel} ${state.ecuActive[def.id] ? 'ENGAGED' : 'OFF'}`,
+                severity: 'ecu'
+              });
+            }
+          } else if (state.tick % 3 === 0) {
+            state.canFrames.unshift({
+              ts: tsStr,
+              arbId: '0x21C',
+              payload: `0${Math.min(9, state.vehicleCount)} ${Math.round(brakingG * 100).toString(16).toUpperCase().padStart(2, '0')} 00 1A 08 00 11 04`,
+              signal: `VIS_CTX G=${brakingG.toFixed(2)}g INC=${incline}° VEH=${state.vehicleCount}`,
+              severity: brakingG >= 0.55 ? 'critical' : 'info'
+            });
+          }
+
+          if (state.canFrames.length > 80) state.canFrames.length = 80;
+          renderCanLog();
+        }
+      }
+
+      // Live Dashcam Renderer (respects Reduced Motion & Pause)
+      let roadOffset = 0;
+      function drawDashcam() {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (state.hasLiveFrame && state.liveImg && state.liveImg.complete && state.liveImg.naturalWidth > 0) {
+          ctx.fillStyle = '#0A0A0B';
+          ctx.fillRect(0, 0, w, h);
+          const iw = state.liveImg.naturalWidth;
+          const ih = state.liveImg.naturalHeight;
+          const scale = Math.min(w / iw, h / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          const dx = (w - dw) / 2;
+          const dy = (h - dh) / 2;
+          ctx.drawImage(state.liveImg, dx, dy, dw, dh);
+          requestAnimationFrame(drawDashcam);
+          return;
+        }
+        if (!state.paused && !state.reducedMotion) {
+          roadOffset = (roadOffset + Math.max(0.7, state.speedKmh * 0.055)) % 40;
+        }
+
+        const horizonY = h * 0.42 - state.roadInclineDeg * 1.2;
+        const vanishX = w * 0.5;
+
+        ctx.fillStyle = '#0A0A0B';
+        ctx.fillRect(0, 0, w, horizonY + 1);
+        ctx.fillStyle = '#121012';
+        ctx.fillRect(0, horizonY, w, h - horizonY);
+
+        // Road boundaries
+        ctx.strokeStyle = '#383238';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(vanishX - 16, horizonY);
+        ctx.lineTo(w * 0.04, h);
+        ctx.moveTo(vanishX + 16, horizonY);
+        ctx.lineTo(w * 0.96, h);
+        ctx.stroke();
+
+        // Center dashed lane markers
+        ctx.strokeStyle = '#5D565A';
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 6; i++) {
+          const t = ((i * 40 + roadOffset) % 240) / 240;
+          const y1 = horizonY + Math.pow(t, 1.8) * (h - horizonY);
+          const y2 = horizonY + Math.pow(Math.min(1, t + 0.085), 1.8) * (h - horizonY);
+          ctx.beginPath();
+          ctx.moveTo(vanishX, y1);
+          ctx.lineTo(vanishX, y2);
+          ctx.stroke();
+        }
+
+        const harsh = state.harshBrakingG >= 0.5;
+        const cars = [
+          { cx: w * 0.5, cy: horizonY + h * 0.24, bw: 70, bh: 38, cls: 'SUV', conf: 94, dist: '18.4m' },
+          { cx: w * 0.26, cy: horizonY + h * 0.16, bw: 50, bh: 28, cls: 'CAR', conf: 89, dist: '29.1m' },
+          { cx: w * 0.75, cy: horizonY + h * 0.19, bw: 58, bh: 32, cls: 'TRUCK', conf: 91, dist: '23.6m' }
+        ].slice(0, Math.min(3, Math.max(1, Math.ceil(state.vehicleCount / 2))));
+
+        cars.forEach((car, i) => {
+          const sway = state.reducedMotion ? 0 : Math.sin(roadOffset * 0.09 + i * 1.6) * 2.5;
+          const x = car.cx - car.bw / 2 + sway;
+          const y = car.cy - car.bh / 2;
+
+          ctx.fillStyle = '#1D1A1D';
+          ctx.fillRect(x + 3, y + 5, car.bw - 6, car.bh - 6);
+          ctx.fillStyle = harsh ? '#E8341C' : '#B5281A';
+          ctx.fillRect(x + 7, y + car.bh * 0.55, 8, 3.5);
+          ctx.fillRect(x + car.bw - 15, y + car.bh * 0.55, 8, 3.5);
+
+          if (state.showYolo) {
+            ctx.strokeStyle = harsh && i === 0 ? '#E8341C' : '#B5281A';
+            ctx.lineWidth = 1.3;
+            ctx.strokeRect(x, y, car.bw, car.bh);
+            ctx.fillStyle = harsh && i === 0 ? '#E8341C' : '#261414';
+            ctx.fillRect(x, y - 12, 66, 12);
+            ctx.fillStyle = harsh && i === 0 ? '#0A0A0B' : '#E8E3E5';
+            ctx.font = '600 8.5px "JetBrains Mono", monospace';
+            ctx.fillText(`${car.cls} ${car.conf}% ${car.dist}`, x + 3, y - 3);
+          }
+        });
+
+        if (state.showFlow) {
+          const mag = 8 + state.harshBrakingG * 24;
+          ctx.strokeStyle = harsh ? '#E8341C' : '#D98A3D';
+          ctx.lineWidth = 1.1;
+          for (let gx = 32; gx < w - 24; gx += 46) {
+            for (let gy = Math.round(horizonY + 20); gy < h - 16; gy += 32) {
+              const dx = ((gx - vanishX) / w) * mag;
+              const dy = ((gy - horizonY) / h) * mag;
+              ctx.beginPath();
+              ctx.moveTo(gx, gy);
+              ctx.lineTo(gx + dx, gy + dy);
+              ctx.stroke();
+            }
+          }
+        }
+
+        if (state.showTilt) {
+          ctx.save();
+          ctx.translate(vanishX, horizonY);
+          ctx.rotate((state.roadInclineDeg * 0.45 * Math.PI) / 180);
+          ctx.strokeStyle = '#8A8286';
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.36, 0);
+          ctx.lineTo(w * 0.36, 0);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#E8E3E5';
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.fillText(`Pitch ${state.roadInclineDeg > 0 ? '+' : ''}${state.roadInclineDeg.toFixed(1)}°`, w * 0.12, -5);
+          ctx.restore();
+        }
+
+        requestAnimationFrame(drawDashcam);
+      }
+
+      // Wire Controls
+      el('scenario-controls').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-scenario]');
+        if (!btn) return;
+        const sc = btn.getAttribute('data-scenario');
+        state.scenario = sc;
+        el('scenario-controls').querySelectorAll('button').forEach((b) => {
+          const isMe = b.getAttribute('data-scenario') === sc;
+          b.classList.toggle('is-active', isMe);
+          b.querySelector('.pip').className = 'pip ' + (isMe ? SCENARIOS[sc].pip : '');
+        });
+        pushEcuLogRow(
+          `Replay segment: ${SCENARIOS[sc].road}`,
+          `Switched driving profile to ${SCENARIOS[sc].style.toLowerCase()} regime`,
+          sc === 'harsh_braking' ? 'critical' : 'signal'
+        );
+        stepTelemetry();
+      });
+
+      el('btn-pause').addEventListener('click', (e) => {
+        state.paused = !state.paused;
+        e.currentTarget.classList.toggle('is-active', state.paused);
+        e.currentTarget.setAttribute('aria-pressed', String(state.paused));
+        el('btn-pause-label').textContent = state.paused ? 'Resume' : 'Pause';
+      });
+
+      el('btn-motion').addEventListener('click', (e) => {
+        state.reducedMotion = !state.reducedMotion;
+        document.body.classList.toggle('reduced-motion', state.reducedMotion);
+        e.currentTarget.classList.toggle('is-active', state.reducedMotion);
+        e.currentTarget.setAttribute('aria-pressed', String(state.reducedMotion));
+        el('btn-motion-label').textContent = state.reducedMotion ? 'Motion: Off' : 'Motion: On';
+      });
+
+      el('btn-reset').addEventListener('click', () => {
+        state.tick = 0;
+        state.elapsedSec = 862;
+        state.soc = 78.4;
+        state.historyLabels = [];
+        state.historyFusion = [];
+        state.historyStatic = [];
+        state.canFrames = [];
+        state.ecuLog = [];
+        seedInitialLog();
+        for (let i = 0; i < 10; i++) stepTelemetry();
+      });
+
+      el('toggle-yolo').addEventListener('click', (e) => {
+        state.showYolo = !state.showYolo;
+        e.currentTarget.classList.toggle('is-active', state.showYolo);
+        e.currentTarget.setAttribute('aria-pressed', String(state.showYolo));
+      });
+      el('toggle-flow').addEventListener('click', (e) => {
+        state.showFlow = !state.showFlow;
+        e.currentTarget.classList.toggle('is-active', state.showFlow);
+        e.currentTarget.setAttribute('aria-pressed', String(state.showFlow));
+      });
+      el('toggle-tilt').addEventListener('click', (e) => {
+        state.showTilt = !state.showTilt;
+        e.currentTarget.classList.toggle('is-active', state.showTilt);
+        e.currentTarget.setAttribute('aria-pressed', String(state.showTilt));
+      });
+
+      el('ecu-switches').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-ecu]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-ecu');
+        state.ecuActive[id] = !state.ecuActive[id];
+        const def = ECU_DEFS.find((d) => d.id === id);
+        renderEcuSwitches();
+        pushEcuLogRow(
+          state.ecuActive[id] ? def.actionText : `${def.shortLabel} released`,
+          state.ecuActive[id] ? `${def.autoReason} (operator engaged)` : 'Operator override returned subsystem to nominal map',
+          state.ecuActive[id] ? 'safe' : 'signal'
+        );
+        stepTelemetry(id);
+      });
+
+      el('can-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-filter]');
+        if (!btn) return;
+        state.canFilter = btn.getAttribute('data-filter');
+        el('can-filters').querySelectorAll('button').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-filter') === state.canFilter);
+        });
+        renderCanLog();
+      });
+
+      el('btn-can-pause').addEventListener('click', (e) => {
+        state.canPaused = !state.canPaused;
+        e.currentTarget.classList.toggle('is-active', state.canPaused);
+        e.currentTarget.setAttribute('aria-pressed', String(state.canPaused));
+        e.currentTarget.textContent = state.canPaused ? 'Held' : 'Hold';
+      });
+
+      el('btn-can-export').addEventListener('click', () => {
+        const text = state.canFrames.map((f) => `${f.ts} vcan0 ${f.arbId} [8] ${f.payload} // ${f.signal}`).join('\n');
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'vcan0_diagnostics_log.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      function seedInitialLog() {
+        pushEcuLogRow('Eco-mode engaged', 'Stop-and-go frequency reached 5.2/min on urban arterial', 'safe');
+        pushEcuLogRow('Regen bias +12%', 'Optical flow flagged repeated decel pulses ahead of lead SUV', 'signal');
+        pushEcuLogRow('Fusion lead +2.1 s', 'Visual stress diverged +20.5 pts above electrical-only baseline', 'signal');
+      }
+
+      // Initialize
+      renderEcuSwitches();
+      seedInitialLog();
+      for (let i = 0; i < 14; i++) stepTelemetry();
+      requestAnimationFrame(drawDashcam);
+      window.setInterval(() => {
+        if (!state.paused && !state.liveConnected) stepTelemetry();
+      }, 600);
+    
+      // Flexible & Resizable Video Pane Controls (Drag Height + Wide/Theater Width Toggle + ResizeObserver)
+      (function initResizableVideoPane() {
+        const viewport = el('dashcam-viewport');
+        const resizeBar = el('dashcam-resize-bar');
+        const visionPane = el('vision-pane');
+        const expandBtn = el('btn-expand-video');
+
+        if (viewport && typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+              const r = entry.contentRect;
+              if (r.width > 40 && r.height > 40) {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.round(r.width * dpr);
+                canvas.height = Math.round(r.height * dpr);
+              }
+            }
+          });
+          ro.observe(viewport);
+        }
+
+        if (resizeBar && viewport) {
+          let dragging = false;
+          let startY = 0;
+          let startH = 220;
+          const onMove = (ev) => {
+            if (!dragging) return;
+            const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+            const nextH = Math.max(140, Math.min(680, startH + (clientY - startY)));
+            viewport.style.height = `${Math.round(nextH)}px`;
+          };
+          const onUp = () => {
+            dragging = false;
+            document.body.style.userSelect = '';
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+          };
+          const onDown = (ev) => {
+            dragging = true;
+            startY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+            startH = viewport.getBoundingClientRect().height;
+            document.body.style.userSelect = 'none';
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            window.addEventListener('touchmove', onMove, { passive: true });
+            window.addEventListener('touchend', onUp);
+          };
+          resizeBar.addEventListener('mousedown', onDown);
+          resizeBar.addEventListener('touchstart', onDown, { passive: true });
+        }
+
+        if (expandBtn && visionPane && viewport) {
+          const modes = [
+            { cls: 'lg:col-span-3', label: 'Wide', h: '220px', active: false },
+            { cls: 'lg:col-span-6', label: 'Theater', h: '340px', active: true },
+            { cls: 'lg:col-span-12', label: 'Compact', h: '440px', active: true },
+          ];
+          expandBtn.addEventListener('click', () => {
+            state.videoExpandMode = (state.videoExpandMode + 1) % modes.length;
+            const m = modes[state.videoExpandMode];
+            visionPane.classList.remove('lg:col-span-3', 'lg:col-span-6', 'lg:col-span-12');
+            visionPane.classList.add(m.cls);
+            viewport.style.height = m.h;
+            expandBtn.textContent = m.label;
+            expandBtn.classList.toggle('is-active', m.active);
+            expandBtn.setAttribute('aria-pressed', String(m.active));
+          });
+        }
+      })();
+
+      // Full-Duplex Colab Live Bridge: 100% Unique Zero-Duplicate Clips (60/30/10) + Real Driving Speed
+      (function connectColabBackend() {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        if (!window.location.host) return;
+        const wsUrl = `${proto}//${window.location.host}/ws/telemetry`;
+        let ws = null;
+        let frameCount = 0;
+
+        try { ws = new WebSocket(wsUrl); } catch (_) { return; }
+
+        function sendOverlays() {
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ cmd: 'set_overlays', boxes: state.showYolo, flow: state.showFlow, pitch: state.showTilt }));
+          }
+        }
+
+        function updateSplitButtons(counts) {
+          if (!counts) return;
+          const map = {
+            all: `All (${counts.total})`,
+            train: `Train ${counts.train}`,
+            test: `Test ${counts.test}`,
+            eval: `Eval ${counts.eval}`,
+          };
+          document.querySelectorAll('#split-filter-bar button[data-split]').forEach((btn) => {
+            const sp = btn.getAttribute('data-split');
+            if (map[sp]) btn.textContent = map[sp];
+          });
+        }
+
+        function renderClipSelect(filterSplit) {
+          const sel = el('clip-select');
+          if (!sel || !state.allClipsCatalog.length) return;
+          const list = filterSplit === 'all'
+            ? state.allClipsCatalog
+            : state.allClipsCatalog.filter((c) => c.split === filterSplit);
+          const frag = document.createDocumentFragment();
+          list.forEach((c, idx) => {
+            const opt = document.createElement('option');
+            opt.value = c.clip_id;
+            const spTag = (c.split || 'train').toUpperCase();
+            opt.textContent = `${idx + 1}/${list.length} [${spTag}] ${c.label}`;
+            frag.appendChild(opt);
+          });
+          sel.innerHTML = '';
+          sel.appendChild(frag);
+        }
+
+        fetch('/api/clips')
+          .then((r) => r.ok ? r.json() : null)
+          .then((data) => {
+            if (data && Array.isArray(data.clips)) {
+              state.allClipsCatalog = data.clips;
+              updateSplitButtons(data.split_counts);
+              renderClipSelect(state.splitFilter);
+            }
+          })
+          .catch(() => {});
+
+        ws.onopen = () => {
+          state.liveConnected = true;
+          sendOverlays();
+          ws.send(JSON.stringify({ cmd: 'set_speed', speed: state.playbackSpeed }));
+          ws.send(JSON.stringify({ cmd: 'set_live_train', enabled: state.liveTrainEnabled }));
+          pushEcuLogRow('Colab live trainer online', '100% unique non-overlapping clips (60/30/10 split) ready', 'safe');
+        };
+
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (state.paused) return;
+
+            if (msg.scenario && msg.scenario !== state.scenario) {
+              state.scenario = msg.scenario;
+              document.querySelectorAll('#scenario-controls button[data-scenario]').forEach((btn) => {
+                const active = btn.getAttribute('data-scenario') === msg.scenario;
+                btn.setAttribute('aria-pressed', String(active));
+                btn.classList.toggle('is-active', active);
+              });
+            }
+
+            if (msg.frame_b64) {
+              state.liveImg.onload = () => { state.hasLiveFrame = true; };
+              state.liveImg.src = 'data:image/jpeg;base64,' + msg.frame_b64;
+            }
+
+            if (msg.clip_info) {
+              const ci = msg.clip_info;
+              el('clip-counter').textContent = `Clip ${ci.split_pos} / ${ci.split_total}`;
+              el('clip-frame-pos').textContent = `F ${ci.frame_pos} / ${ci.frame_total}`;
+              el('clip-native-fps').textContent = `(${Number(ci.native_fps).toFixed(0)} fps · ${Number(ci.playback_speed).toFixed(1)}x)`;
+              const badge = el('split-badge');
+              const sp = (ci.split || 'train').toLowerCase();
+              if (sp === 'train') {
+                badge.textContent = 'TRAIN 60%';
+                badge.className = 'px-1 py-0.5 bg-[#D98A3D]/20 border border-[#D98A3D]/60 text-[#D98A3D] font-semibold tracking-tight shrink-0';
+              } else if (sp === 'test') {
+                badge.textContent = 'TEST 30%';
+                badge.className = 'px-1 py-0.5 bg-[#B5281A]/20 border border-[#B5281A]/60 text-[#E8E3E5] font-semibold tracking-tight shrink-0';
+              } else {
+                badge.textContent = 'EVAL 10%';
+                badge.className = 'px-1 py-0.5 bg-[#4E8C68]/20 border border-[#4E8C68]/60 text-[#4E8C68] font-semibold tracking-tight shrink-0';
+              }
+              const sel = el('clip-select');
+              if (sel && sel.value !== ci.clip_id) sel.value = ci.clip_id;
+            }
+
+            if (msg.training) {
+              const tr = msg.training;
+              el('rt-train-loss').textContent = tr.train_loss != null ? Number(tr.train_loss).toFixed(3) : '--';
+              el('rt-test-mae').textContent = tr.test_mae != null ? `${Number(tr.test_mae).toFixed(2)} pt` : '--';
+              el('rt-eval-acc').textContent = tr.eval_accuracy != null ? `${Number(tr.eval_accuracy).toFixed(1)}%` : '--';
+              el('rt-train-steps').textContent = String(tr.train_steps ?? 0);
+            }
+
+            if (msg.vision) {
+              const v = msg.vision;
+              el('hdr-road').textContent = v.road_type || SCENARIOS[msg.scenario]?.road || 'Urban Arterial';
+              el('hdr-lat').textContent = `${Number(v.inference_ms).toFixed(1)} ms`;
+              el('hdr-fps').textContent = `${Math.round(v.fps)} fps`;
+              el('pipeline-pip').className = 'pip ' + (v.inference_ms < 33 ? 'pip-safe' : 'pip-ember');
+
+              el('val-braking').textContent = Number(v.harsh_braking_g).toFixed(2);
+              el('bar-braking').style.width = `${Math.min(100, Math.round(v.harsh_braking_g * 105))}%`;
+              el('bar-braking').style.backgroundColor = v.harsh_braking_g >= 0.5 ? '#E8341C' : '#D98A3D';
+              el('harsh-alert-badge').classList.toggle('hidden', v.harsh_braking_g < 0.5);
+
+              el('val-traffic').textContent = String(v.traffic_density);
+              el('val-veh-count').textContent = `(${v.vehicle_count} veh)`;
+              el('bar-traffic').style.width = `${v.traffic_density}%`;
+
+              el('val-incline').textContent = `${v.road_incline_deg > 0 ? '+' : ''}${Number(v.road_incline_deg).toFixed(1)}`;
+              el('bar-incline').style.width = `${Math.min(100, Math.round(Math.abs(v.road_incline_deg) * 10))}%`;
+              el('bar-incline').style.backgroundColor = Math.abs(v.road_incline_deg) >= 5 ? '#E8341C' : '#D98A3D';
+
+              el('val-stopgo').textContent = Number(v.stop_and_go_freq ?? 3.2).toFixed(1);
+              el('bar-stopgo').style.width = `${Math.min(100, Math.round(((v.stop_and_go_freq ?? 3.2) / 7) * 100))}%`;
+              el('cam-style').textContent = v.frame_source || v.driving_style || 'Live';
+              el('cam-ttc').textContent = `Min TTC ${Math.max(0.7, (3.6 - v.harsh_braking_g * 2.9)).toFixed(1)} s`;
+            }
+
+            if (msg.fusion) {
+              const f = msg.fusion;
+              const stress = Number(f.stress_score);
+              const elec = Number(f.electrical_baseline_score);
+              const delta = stress - elec;
+              const isCritical = stress >= 72;
+              const isElevated = stress >= 45 && stress < 72;
+              const activeColor = isCritical ? '#E8341C' : isElevated ? '#B5281A' : '#4E8C68';
+
+              el('stress-arc').style.strokeDashoffset = String(293.2 * (1 - stress / 100));
+              el('stress-arc').style.stroke = activeColor;
+              el('stress-needle-group').setAttribute('transform', `translate(105, 92) rotate(${(-120 + (stress / 100) * 240).toFixed(1)})`);
+              el('baseline-tick-group').setAttribute('transform', `translate(105, 92) rotate(${(-120 + (elec / 100) * 240).toFixed(1)})`);
+
+              el('stress-value-text').textContent = String(Math.round(stress));
+              el('val-stress-model').textContent = stress.toFixed(1);
+              el('val-stress-elec').textContent = elec.toFixed(1);
+              el('val-stress-delta').textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}`;
+              el('val-stress-delta').style.color = delta >= 15 ? '#E8341C' : delta >= 5 ? '#D98A3D' : '#4E8C68';
+
+              el('stress-card').classList.toggle('is-critical', isCritical);
+              el('stress-status-pip').className = 'pip ' + (isCritical ? 'pip-critical' : isElevated ? 'pip-ember' : 'pip-safe');
+              el('stress-status-text').textContent = f.auto_mitigated_pts > 0
+                ? `Auto-Optimized (-${Number(f.auto_mitigated_pts).toFixed(0)} pt)`
+                : (isCritical ? 'Out of Envelope' : isElevated ? 'Elevated' : 'Safe Envelope');
+              el('stress-status-text').style.color = f.auto_mitigated_pts > 0 ? '#4E8C68' : (isCritical ? '#E8341C' : isElevated ? '#D98A3D' : '#4E8C68');
+              el('vision-lead-text').textContent = `+${Number(f.vision_lead_s ?? 2.0).toFixed(1)} s lead`;
+
+              el('cam-speed').textContent = `${Math.round(f.speed_kmh ?? 42)} km/h`;
+              el('val-soc').textContent = Number(f.soc_pct).toFixed(1);
+              el('val-eff').textContent = String(f.efficiency_wh_km);
+              el('val-temp').textContent = Number(f.pack_temp_c ?? 35.0).toFixed(1);
+              el('val-volt').textContent = String(Math.round(f.pack_voltage_v ?? 389));
+              el('val-curr').textContent = String(Math.round(f.pack_current_a ?? 95));
+
+              const fKm = Number(f.fusion_range_km), sKm = Number(f.static_range_km), dKm = fKm - sKm;
+              el('val-fusion-km').textContent = `${fKm.toFixed(1)} km`;
+              el('val-static-km').textContent = `${sKm.toFixed(1)} km`;
+              el('val-delta-km').textContent = `${dKm >= 0 ? '+' : ''}${dKm.toFixed(1)} km`;
+              el('val-delta-km').style.color = dKm >= 0 ? '#4E8C68' : '#E8341C';
+
+              frameCount += 1;
+              if (frameCount % 3 === 0) {
+                state.elapsedSec += 1;
+                el('hdr-elapsed').textContent = formatElapsed(state.elapsedSec);
+                state.historyLabels.push(new Date().toTimeString().slice(3, 8));
+                state.historyFusion.push(fKm);
+                state.historyStatic.push(sKm);
+                if (state.historyLabels.length > 32) {
+                  state.historyLabels.shift(); state.historyFusion.shift(); state.historyStatic.shift();
+                }
+                rangeChart.data.labels = state.historyLabels;
+                rangeChart.data.datasets[0].data = state.historyFusion;
+                rangeChart.data.datasets[1].data = state.historyStatic;
+                rangeChart.update('none');
+              }
+            }
+
+            if (msg.ecu_state) {
+              let changed = false;
+              Object.keys(msg.ecu_state).forEach((k) => {
+                if (state.ecuActive[k] !== msg.ecu_state[k]) {
+                  state.ecuActive[k] = msg.ecu_state[k];
+                  changed = true;
+                }
+              });
+              if (changed) renderEcuSwitches();
+            }
+            if (Array.isArray(msg.ecu_events)) {
+              msg.ecu_events.forEach((evRow) => pushEcuLogRow(evRow.action, evRow.reasoning, evRow.severity || 'safe'));
+            }
+            if (Array.isArray(msg.can_frames) && !state.canPaused) {
+              msg.can_frames.forEach((cf) => state.canFrames.unshift(cf));
+              if (state.canFrames.length > 90) state.canFrames.length = 90;
+              renderCanLog();
+            }
+          } catch (_) {}
+        };
+
+        ws.onclose = () => { state.liveConnected = false; state.hasLiveFrame = false; };
+
+        el('scenario-controls').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-scenario]');
+          if (btn && ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ cmd: 'set_scenario', scenario: btn.getAttribute('data-scenario') }));
+          }
+        });
+        el('ecu-switches').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-ecu]');
+          if (btn && ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ cmd: 'toggle_ecu', action_id: btn.getAttribute('data-ecu') }));
+          }
+        });
+        el('clip-select').addEventListener('change', (e) => {
+          if (ws && ws.readyState === 1 && e.target.value) {
+            ws.send(JSON.stringify({ cmd: 'select_clip', clip_id: e.target.value }));
+          }
+        });
+        el('btn-prev-clip').addEventListener('click', () => {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'prev_clip' }));
+        });
+        el('btn-next-clip').addEventListener('click', () => {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'next_clip' }));
+        });
+        el('split-filter-bar').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-split]');
+          if (!btn) return;
+          const sp = btn.getAttribute('data-split');
+          state.splitFilter = sp;
+          document.querySelectorAll('#split-filter-bar button[data-split]').forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          renderClipSelect(sp);
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'set_split_filter', split: sp }));
+        });
+        el('speed-controls').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-speed]');
+          if (!btn) return;
+          const spd = parseFloat(btn.getAttribute('data-speed') || '1.0');
+          state.playbackSpeed = spd;
+          document.querySelectorAll('#speed-controls button[data-speed]').forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'set_speed', speed: spd }));
+        });
+        el('btn-live-train').addEventListener('click', () => {
+          state.liveTrainEnabled = !state.liveTrainEnabled;
+          const btn = el('btn-live-train');
+          btn.classList.toggle('is-active', state.liveTrainEnabled);
+          btn.setAttribute('aria-pressed', String(state.liveTrainEnabled));
+          btn.textContent = state.liveTrainEnabled ? 'Train: Live' : 'Train: Hold';
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'set_live_train', enabled: state.liveTrainEnabled }));
+        });
+        el('toggle-yolo').addEventListener('click', sendOverlays);
+        el('toggle-flow').addEventListener('click', sendOverlays);
+        el('toggle-tilt').addEventListener('click', sendOverlays);
+      })();
+
+    })();
+  </script>
+</body>
+</html>

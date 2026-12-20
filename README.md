@@ -1,30 +1,40 @@
 # Vision-Assisted Predictive Battery Health & Range Extension System (V-BMS)
 
-[Python](https://www.google.com/search?q=https%3A%2F%2Fwww.python.org%2F)
-[PyTorch](https://www.google.com/search?q=https%3A%2F%2Fpytorch.org%2F)
-[YOLOv8](https://www.google.com/search?q=https%3A%2F%2Fdocs.ultralytics.com%2F)
-[FastAPI](https://www.google.com/search?q=https%3A%2F%2Ffastapi.tiangolo.com%2F)
-[CAN Bus](https://www.google.com/search?q=https%3A%2F%2Fpython-can.readthedocs.io%2F)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Terrificdatabytes/edunet_project_vision_bms/blob/main/notebooks/vbms_colab.ipynb)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-TCN--LSTM-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![YOLOv8](https://img.shields.io/badge/Ultralytics-YOLOv8n-0B23A8)](https://docs.ultralytics.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-WebSockets-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![CAN Bus](https://img.shields.io/badge/python--can-vcan0%20SIL-B91C1C)](https://python-can.readthedocs.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > **Aim:** Develop a proactive, vision-assisted Battery Management System (BMS) and dynamic range extender designed for **in-vehicle Electric Vehicle (EV) ECUs**—fusing forward road context with electrical telemetry to mitigate battery stress *before* thermal or high-C-rate spikes hit the pack.
 >
-> **Hardware-Free SIL Validation:** Google Colab and Linux virtual CAN (`vcan0`) are used strictly as a zero-hardware **Software-in-the-Loop (SIL) testing and refinement bench**, allowing end-to-end validation of the AI fusion model and ECU actuation rules without requiring a physical EV ECU or dedicated local GPU.
+> **Hardware-Free SIL Validation:** Google Colab and Linux virtual CAN (`vcan0`) are used strictly as a zero-hardware **Software-in-the-Loop (SIL) testing and refinement bench**, enabling end-to-end validation of the AI fusion model and ECU actuation rules without requiring a physical EV ECU or dedicated local GPU.
+
+---
+
+## Project Presentation & Deck
+
+- **PDF Slides:** [VBMSCapstonePresentation.pdf](VBMSCapstonePresentation.pdf)
+- **Editable PowerPoint:** [VBMS_Capstone_Presentation.pptx](VBMS_Capstone_Presentation.pptx)
+- **Interactive SIL Notebook:** [notebooks/vbms_colab.ipynb](notebooks/vbms_colab.ipynb)
 
 ---
 
 ## Live Prototype Preview
 
 ### Full-Screen Vision-BMS Diagnostic Cockpit
-
+![Vision-BMS Full Cockpit](docs/screenshots/01_full_cockpit.jpg)
 
 | Live YOLOv8n + Optical Flow + Pitch | Real-Time 60/30/10 Online Training & Weights |
 | :---: | :---: |
-|  |  |
+| ![Annotated Dashcam Overlay](docs/screenshots/02_vision_overlay.png) | ![Live 60/30/10 Training Controls](docs/screenshots/03_live_training_60_30_10.png) |
 | **Detects vehicles, optical-flow deceleration, horizon pitch, and Min TTC directly on real nuScenes EV camera streams.** | **Streams 660 unique multi-camera clips (`392 Train / 202 Test / 66 Eval`) at real driving speed (`0.5×–2.0×`) with live feature stress weights.** |
 
 | Fusion Stress Score, Dynamic Range & 1,000-Cycle SoH | Autonomous ECU Log & Virtual CAN Bus (`vcan0`) |
 | :---: | :---: |
-|  |  |
+| ![Battery Stress, Dynamic Range & SoH](docs/screenshots/04_stress_range_soh.png) | ![Autonomous ECU & vcan0 CAN Bus](docs/screenshots/05_ecu_can_bus.png) |
 | **Compares multimodal fusion stress against an electrical-only baseline, tracks dynamic range divergence, and projects 1,000-cycle NASA SoH fade.** | **Autonomously triggers Eco-Mode, Regen Boost, HVAC Throttle, and Torque Capping over standard CAN frames (`0x18F`–`0x4C2`) without waiting for driver throttle lift.** |
 
 ---
@@ -130,18 +140,26 @@ flowchart LR
 edunet_project_vision_bms/
 ├── backend/
 │   ├── __init__.py
-│   ├── dataset_loaders.py      # 6-camera nuScenes slicer, BMW i3 profiles & NASA SoH curve
-│   ├── ecu_can.py              # Autonomous ECU mitigation rules & python-can (vcan0) bus
-│   ├── fusion_model.py         # DualHeadBatteryFusionNet (Conv1d + LSTM) & online trainer
-│   ├── main.py                 # FastAPI server, REST endpoints & WebSocket stream
-│   ├── vision_pipeline.py      # YOLOv8n detector, Farneback optical flow & horizon pitch
+│   ├── dataset_loaders.py           # 6-camera nuScenes slicer, BMW i3 profiles & NASA SoH curve
+│   ├── ecu_can.py                   # Autonomous ECU mitigation rules & python-can (vcan0) bus
+│   ├── fusion_model.py              # DualHeadBatteryFusionNet (Conv1d + LSTM) & online trainer
+│   ├── main.py                      # FastAPI server, REST endpoints & WebSocket stream
+│   ├── vision_pipeline.py           # YOLOv8n detector, Farneback optical flow & horizon pitch
 │   └── static/
-│       └── index.html          # Resizable dark-mode Vision-BMS diagnostic cockpit
+│       └── index.html               # Resizable dark-mode Vision-BMS diagnostic cockpit
 ├── docs/
-│   └── screenshots/            # Live prototype screenshots referenced in this README
+│   └── screenshots/
+│       ├── 01_full_cockpit.jpg
+│       ├── 02_vision_overlay.png
+│       ├── 03_live_training_60_30_10.png
+│       ├── 04_stress_range_soh.png
+│       └── 05_ecu_can_bus.png
 ├── notebooks/
-│   └── vbms_colab.ipynb        # Hardware-free SIL test & refinement notebook (Colab T4)
+│   └── vbms_colab.ipynb             # Hardware-free SIL test & refinement notebook (Colab T4)
+├── VBMSCapstonePresentation.pdf     # Final Capstone Presentation (PDF)
+├── VBMS_Capstone_Presentation.pptx  # Final Capstone Presentation (PowerPoint)
 ├── requirements.txt
+├── LICENSE                          # MIT License
 └── README.md
 ```
 
@@ -150,7 +168,7 @@ edunet_project_vision_bms/
 ## Quickstart
 
 ### Option A: Hardware-Free SIL Testing on Google Colab (Recommended for Testing & Refinement)
-1. Open `notebooks/vbms_colab.ipynb` in Google Colab and select a **T4 GPU** runtime.
+1. Click the **Open In Colab** badge above (or open `notebooks/vbms_colab.ipynb`) and select a **T4 GPU** runtime.
 2. Run the setup cells to install dependencies, download & slice the 6-camera nuScenes dataset into 660 non-overlapping `60/30/10` clips, and start the FastAPI + `vcan0` SIL backend.
 3. Open the generated live cockpit URL to inspect real-time video overlays, switch driving scenarios (`Highway Cruise`, `Urban Stop-Go`, `Steep Incline`, `Harsh Braking`), adjust playback speed (`0.5×–2.0×`), and monitor live `vcan0` CAN frames.
 
@@ -185,3 +203,9 @@ Then open `http://localhost:8000` in your browser.
 - **Mohammed Siddiq O**
 - **S Ajay**
 - **Jeeva Dharsan S**
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE) — Copyright © 2026 **Praveen K S**.
